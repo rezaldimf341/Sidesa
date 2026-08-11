@@ -130,7 +130,10 @@
                     </div>
                     <div class="col-md-3">
                         <label class="form-label fw-semibold">Kode</label>
-                        <input type="text" name="kode" class="form-control" placeholder="cth: 5.1.13" value="{{ old('kode') }}" required>
+                        <input type="text" name="kode" class="form-control @error('kode') is-invalid @enderror" placeholder="cth: 5.1.13" value="{{ old('kode') }}" required>
+                        @error('kode')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Uraian</label>

@@ -99,6 +99,25 @@
                 </div>
             </form>
 
+            <!-- Tombol Ekspor Data -->
+            <div class="dropdown">
+                <button type="button" class="btn btn-outline-primary btn-sm px-3 rounded-pill shadow-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-download me-1"></i> Ekspor Data
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                    <li>
+                        <a class="dropdown-item" href="{{ route('admin.apbdes.export.excel', ['tahun' => $tahun]) }}">
+                            <i class="bi bi-file-earmark-excel text-success me-2"></i> Ekspor ke Excel (.xlsx)
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item" href="{{ route('admin.apbdes.export.pdf', ['tahun' => $tahun]) }}">
+                            <i class="bi bi-file-earmark-pdf text-danger me-2"></i> Ekspor ke PDF
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
             <!-- Tombol Impor Berkas -->
             <button type="button" class="btn btn-outline-success btn-sm px-3 rounded-pill shadow-sm" data-bs-toggle="modal" data-bs-target="#modalImportApbdes">
                 <i class="bi bi-file-earmark-arrow-up me-1"></i> Impor dari Berkas
@@ -235,7 +254,7 @@
                                 <i class="bi bi-pencil-square"></i>
                             </a>
                             <form action="{{ route('admin.apbdes.destroy', $item->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus data ini?')">
-                                @csrf 
+                                @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-action-icon btn-outline-danger" title="Hapus Data">
                                     <i class="bi bi-trash"></i>

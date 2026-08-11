@@ -41,9 +41,18 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
 
     Route::resource('artikel', ArtikelController::class)->except(['show']);
 
-    // TAMBAHKAN BARIS INI (Harus ditaruh SEBELUM Route::resource):
+    // PENTING: Semua route APBDes dengan path STATIS (import, export, hapus-tahun)
+    // WAJIB didaftarkan SEBELUM Route::resource('apbdes', ...) di bawah.
+    // Kalau tidak, Laravel akan menganggap "export"/"import" sebagai isi dari
+    // parameter {apbdes} milik route resource show/edit/update/destroy,
+    // sehingga route ini tidak akan pernah tercapai (404 atau salah controller).
+
     Route::post('apbdes/import', [ApbdesController::class, 'import'])->name('apbdes.import');
     Route::delete('apbdes-tahun', [ApbdesController::class, 'destroyByTahun'])->name('apbdes.destroyTahun');
+
+    // TAMBAHKAN BARIS INI: route ekspor Excel & PDF
+    Route::get('apbdes/export/excel', [ApbdesController::class, 'exportExcel'])->name('apbdes.export.excel');
+    Route::get('apbdes/export/pdf', [ApbdesController::class, 'exportPdf'])->name('apbdes.export.pdf');
 
     Route::resource('apbdes', ApbdesController::class)->except(['show'])
         ->parameters(['apbdes' => 'apbdes']);
