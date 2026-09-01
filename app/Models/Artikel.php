@@ -21,6 +21,12 @@ class Artikel extends Model
         return $this->belongsTo(User::class);
     }
 
+    // === TAMBAHAN: relasi ke foto-foto tambahan ===
+    public function gambarTambahan()
+    {
+        return $this->hasMany(ArtikelGambar::class);
+    }
+
     public function scopePublished($query)
     {
         return $query->where('status', 'published');

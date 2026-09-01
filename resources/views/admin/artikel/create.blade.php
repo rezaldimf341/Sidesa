@@ -29,6 +29,18 @@
                 <label class="form-label">Gambar Sampul</label>
                 <input type="file" name="gambar" class="form-control" accept="image/*">
             </div>
+
+            {{-- === FITUR BARU: Upload beberapa foto === --}}
+            <div class="col-12">
+                <label class="form-label">Foto Tambahan (Galeri)</label>
+                <input type="file" name="gambar_tambahan[]" id="gambar_tambahan" class="form-control" accept="image/*" multiple>
+                <small class="text-muted">Bisa pilih lebih dari satu foto (tahan Ctrl/Cmd saat memilih).</small>
+
+                {{-- Preview foto yang dipilih --}}
+                <div id="preview-galeri" class="d-flex flex-wrap gap-2 mt-2"></div>
+            </div>
+            {{-- === END FITUR BARU === --}}
+
             <div class="col-12">
                 <label class="form-label">Konten</label>
                 <textarea name="konten" class="form-control" rows="10" required>{{ old('konten') }}</textarea>
@@ -40,4 +52,26 @@
         </div>
     </form>
 </div>
+
+@push('scripts')
+<script>
+document.getElementById('gambar_tambahan').addEventListener('change', function (e) {
+    const preview = document.getElementById('preview-galeri');
+    preview.innerHTML = '';
+    Array.from(e.target.files).forEach(file => {
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+            const img = document.createElement('img');
+            img.src = ev.target.result;
+            img.style.width = '100px';
+            img.style.height = '100px';
+            img.style.objectFit = 'cover';
+            img.className = 'rounded border';
+            preview.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+    });
+});
+</script>
+@endpush
 @endsection

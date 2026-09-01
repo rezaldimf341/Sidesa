@@ -82,27 +82,44 @@
     </div>
 </section>
 
-{{-- ============ BUKU KAS: STATISTIK APBDes ============ --}}
-<div class="container" style="margin-top: -1.25rem;">
-    <div class="row g-4">
-        <div class="col-md-6 reveal">
-            <div class="ledger-card">
-                <div class="stempel"><i class="bi bi-patch-check-fill"></i>SAH<br>{{ $tahun }}</div>
-                <div class="ledger-label"><i class="bi bi-graph-up-arrow"></i> Pendapatan Desa {{ $tahun }}</div>
-                <div class="ledger-amount" style="color: var(--sawah);">Rp {{ number_format($pendapatan,0,',','.') }}</div>
-                <p class="ledger-note">Total pendapatan desa yang telah dianggarkan pada tahun anggaran {{ $tahun }}.</p>
+{{-- ============ STATISTIK APBDes - CINEMATIC ============ --}}
+<section class="stat-cinematic">
+    <div class="stat-cinematic-noise"></div>
+    <div class="container position-relative">
+        <div class="text-center mb-5 reveal">
+            <span class="section-eyebrow" style="color: rgba(255,255,255,0.6);">
+                <i class="bi bi-bar-chart-line"></i> Transparansi Anggaran
+            </span>
+            <h2 class="section-title" style="color:#fff;">Ringkasan APBDes {{ $tahun }}</h2>
+        </div>
+
+        <div class="row g-0 justify-content-center align-items-stretch">
+            <div class="col-md-5 stat-block reveal">
+                <div class="stat-icon"><i class="bi bi-graph-up-arrow"></i></div>
+                <p class="stat-label">Pendapatan Desa</p>
+                <h2 class="stat-number" data-count="{{ $pendapatan }}">Rp 0</h2>
+                <p class="stat-caption">Total pendapatan desa yang telah dianggarkan pada tahun anggaran {{ $tahun }}.</p>
+            </div>
+
+            <div class="col-md-1 d-none d-md-flex align-items-center justify-content-center">
+                <div class="stat-divider"></div>
+            </div>
+
+            <div class="col-md-5 stat-block reveal">
+                <div class="stat-icon"><i class="bi bi-wallet2"></i></div>
+                <p class="stat-label">Belanja Desa</p>
+                <h2 class="stat-number" data-count="{{ $belanja }}">Rp 0</h2>
+                <p class="stat-caption">Total belanja desa yang telah direalisasikan pada tahun anggaran {{ $tahun }}.</p>
             </div>
         </div>
-        <div class="col-md-6 reveal">
-            <div class="ledger-card">
-                <div class="stempel"><i class="bi bi-patch-check-fill"></i>SAH<br>{{ $tahun }}</div>
-                <div class="ledger-label"><i class="bi bi-wallet2"></i> Belanja Desa {{ $tahun }}</div>
-                <div class="ledger-amount" style="color: var(--tanah);">Rp {{ number_format($belanja,0,',','.') }}</div>
-                <p class="ledger-note">Total belanja desa yang telah direalisasikan pada tahun anggaran {{ $tahun }}.</p>
-            </div>
+
+        <div class="text-center mt-5 reveal">
+            <a href="{{ route('apbdes') }}" class="btn btn-outline-light btn-lg rounded-pill px-4">
+                <i class="bi bi-cash-coin me-2"></i>Lihat Rincian APBDes
+            </a>
         </div>
     </div>
-</div>
+</section>
 
 {{-- ============ PROFIL DESA (sejarah + data wilayah) ============ --}}
 <section id="profil" class="container my-5 py-4">
@@ -326,6 +343,77 @@
 </div>
 
 <style>
+    /* ===== Statistik APBDes - Cinematic ===== */
+    .stat-cinematic {
+        position: relative;
+        background: linear-gradient(160deg, #10241a 0%, #1c3626 45%, #0d1f16 100%);
+        padding: 6rem 0 5.5rem;
+        margin-top: -1.25rem;
+        overflow: hidden;
+    }
+    .stat-cinematic::before {
+        content: '';
+        position: absolute; inset: 0;
+        background-image:
+            radial-gradient(circle at 15% 20%, rgba(255,255,255,0.06), transparent 40%),
+            radial-gradient(circle at 85% 75%, rgba(255,255,255,0.05), transparent 45%);
+        pointer-events: none;
+    }
+    .stat-cinematic-noise {
+        position: absolute; inset: 0;
+        background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px);
+        pointer-events: none;
+    }
+    .stat-cinematic .container { position: relative; z-index: 1; }
+
+    .stat-block {
+        text-align: center;
+        padding: 2rem 1.5rem;
+    }
+    .stat-icon {
+        width: 56px; height: 56px;
+        margin: 0 auto 1rem;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(255,255,255,0.08);
+        border: 1px solid rgba(255,255,255,0.15);
+        color: #e8c78a;
+        font-size: 1.3rem;
+    }
+    .stat-label {
+        font-family: var(--font-mono);
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        font-size: 0.78rem;
+        color: rgba(255,255,255,0.55);
+        margin-bottom: 0.5rem;
+    }
+    .stat-number {
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size: clamp(2rem, 4vw, 3rem);
+        color: #fff;
+        letter-spacing: 0.5px;
+        margin-bottom: 0.75rem;
+        text-shadow: 0 0 30px rgba(255,255,255,0.15);
+    }
+    .stat-caption {
+        color: rgba(255,255,255,0.55);
+        font-size: 0.92rem;
+        max-width: 320px;
+        margin: 0 auto;
+        line-height: 1.7;
+    }
+    .stat-divider {
+        width: 1px; height: 120px;
+        background: linear-gradient(to bottom, transparent, rgba(255,255,255,0.25), transparent);
+    }
+    @media (max-width: 767px) {
+        .stat-cinematic { padding: 4rem 0; }
+        .stat-block { padding: 1.5rem 1rem; }
+    }
+
+    /* ===== Existing styles ===== */
     .dusun-chip {
         display: inline-flex;
         align-items: center;
@@ -356,6 +444,39 @@
         font-family: var(--font-body);
     }
 </style>
+
+{{-- Animasi count-up untuk angka Pendapatan & Belanja Desa --}}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const nums = document.querySelectorAll('.stat-number[data-count]');
+    const formatRupiah = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+
+    const animateNumber = (el) => {
+        const target = parseFloat(el.getAttribute('data-count')) || 0;
+        const duration = 1400;
+        const start = performance.now();
+
+        function step(now) {
+            const progress = Math.min((now - start) / duration, 1);
+            const eased = 1 - Math.pow(1 - progress, 3); // ease-out cubic
+            el.textContent = formatRupiah(target * eased);
+            if (progress < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+    };
+
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                animateNumber(entry.target);
+                observer.unobserve(entry.target);
+            }
+        });
+    }, { threshold: 0.4 });
+
+    nums.forEach(el => observer.observe(el));
+});
+</script>
 
 @if(($profil->latitude ?? false) && ($profil->longitude ?? false))
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />

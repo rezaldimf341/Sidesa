@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Artikel;
+use App\Models\ArtikelGambar;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class ArtikelController extends Controller
 {
@@ -28,6 +30,7 @@ class ArtikelController extends Controller
             'tanggal_publish' => 'nullable|date',
             'status' => 'required|in:draft,published',
             'gambar' => 'nullable|image|max:3072',
+            'gambar_tambahan.*' => 'nullable|image|max:3072',
         ]);
 
         $data['slug'] = Artikel::generateSlug($data['judul']);
@@ -37,7 +40,18 @@ class ArtikelController extends Controller
             $data['gambar'] = $request->file('gambar')->store('artikel', 'public');
         }
 
-        Artikel::create($data);
+        // Buang dulu supaya tidak ikut ke Artikel::create()
+        unset($data['gambar_tambahan']);
+
+        $artikel = Artikel::create($data);
+
+        // Simpan foto-foto tambahan
+        if ($request->hasFile('gambar_tambahan')) {
+            foreach ($request->file('gambar_tambahan') as $foto) {
+                $path = $foto->store('artikel/galeri', 'public');
+                $artikel->gambarTambahan()->create(['path' => $path]);
+            }
+        }
 
         return redirect()->route('admin.artikel.index')->with('success', 'Artikel berhasil ditambahkan.');
     }
@@ -56,6 +70,7 @@ class ArtikelController extends Controller
             'tanggal_publish' => 'nullable|date',
             'status' => 'required|in:draft,published',
             'gambar' => 'nullable|image|max:3072',
+            'gambar_tambahan.*' => 'nullable|image|max:3072',
         ]);
 
         if ($data['judul'] !== $artikel->judul) {
@@ -64,12 +79,22 @@ class ArtikelController extends Controller
 
         if ($request->hasFile('gambar')) {
             if ($artikel->gambar) {
-                \Storage::disk('public')->delete($artikel->gambar);
+                Storage::disk('public')->delete($artikel->gambar);
             }
             $data['gambar'] = $request->file('gambar')->store('artikel', 'public');
         }
 
+        unset($data['gambar_tambahan']);
+
         $artikel->update($data);
+
+        // Tambahkan foto baru ke galeri (foto lama tetap ada, tidak ditimpa)
+        if ($request->hasFile('gambar_tambahan')) {
+            foreach ($request->file('gambar_tambahan') as $foto) {
+                $path = $foto->store('artikel/galeri', 'public');
+                $artikel->gambarTambahan()->create(['path' => $path]);
+            }
+        }
 
         return redirect()->route('admin.artikel.index')->with('success', 'Artikel berhasil diperbarui.');
     }
@@ -77,9 +102,25 @@ class ArtikelController extends Controller
     public function destroy(Artikel $artikel)
     {
         if ($artikel->gambar) {
-            \Storage::disk('public')->delete($artikel->gambar);
+            Storage::disk('public')->delete($artikel->gambar);
         }
-        $artikel->delete();
+
+        // Hapus semua file foto galeri fisik sebelum artikel dihapus
+        foreach ($artikel->gambarTambahan as $foto) {
+            Storage::disk('public')->delete($foto->path);
+        }
+
+        $artikel->delete(); // baris di tabel artikel_gambars ikut kehapus otomatis (onDelete cascade)
+
         return redirect()->route('admin.artikel.index')->with('success', 'Artikel berhasil dihapus.');
+    }
+
+    // Hapus satu foto galeri saja (dipanggil dari halaman edit)
+    public function destroyGambar(ArtikelGambar $gambar)
+    {
+        Storage::disk('public')->delete($gambar->path);
+        $gambar->delete();
+
+        return back()->with('success', 'Foto berhasil dihapus.');
     }
 }

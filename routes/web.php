@@ -40,6 +40,9 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::resource('artikel', ArtikelController::class)->except(['show']);
+    // routes/web.php, di dalam grup admin/prefix yang sudah ada
+    Route::delete('artikel/gambar/{gambar}', [ArtikelController::class, 'destroyGambar'])
+    ->name('admin.artikel.gambar.destroy');
 
     // PENTING: Semua route APBDes dengan path STATIS (import, export, hapus-tahun)
     // WAJIB didaftarkan SEBELUM Route::resource('apbdes', ...) di bawah.

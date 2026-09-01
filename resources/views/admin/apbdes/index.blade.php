@@ -202,6 +202,13 @@
 
                     // Total Dokumen & RAB
                     $totalDok = ($item->rab->count() ?? 0) + ($item->realisasi->count() ?? 0);
+
+                    // Hanya item BELANJA pada level detail (leaf / level 3 ke bawah)
+                    // yang berhak menampilkan tombol Dokumentasi/RAB.
+                    // Item Pendapatan (Dana Desa, Bagi Hasil Pajak, Pendapatan Asli Desa, dll)
+                    // dan baris header/sub bidang (level 1 & 2, mis. "5.1 Bidang Penyelenggaraan...")
+                    // tidak menampilkan upload dokumentasi.
+                    $bolehDokumentasi = strtolower($item->jenis) === 'belanja' && $item->level >= 3;
                 @endphp
 
                 <tr class="{{ $rowClass }}">
@@ -237,14 +244,18 @@
 
                     <!-- Modal & Badge Dokumentasi -->
                     <td class="text-center">
-                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalDok{{ $item->id }}" title="Kelola RAB & Dokumentasi">
-                            <i class="bi bi-images me-1"></i>
-                            @if($totalDok > 0)
-                                <span class="badge bg-success rounded-pill ms-1">{{ $totalDok }}</span>
-                            @else
-                                <span class="small text-muted" style="font-size: 0.75rem;">0</span>
-                            @endif
-                        </button>
+                        @if($bolehDokumentasi)
+                            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalDok{{ $item->id }}" title="Kelola RAB & Dokumentasi">
+                                <i class="bi bi-images me-1"></i>
+                                @if($totalDok > 0)
+                                    <span class="badge bg-success rounded-pill ms-1">{{ $totalDok }}</span>
+                                @else
+                                    <span class="small text-muted" style="font-size: 0.75rem;">0</span>
+                                @endif
+                            </button>
+                        @else
+                            <span class="text-muted small">&mdash;</span>
+                        @endif
                     </td>
 
                     <!-- Tombol Aksi Edit & Delete -->
@@ -279,9 +290,11 @@
     </div>
 </div>
 
-{{-- Render Modal Kelola Dokumentasi --}}
+{{-- Render Modal Kelola Dokumentasi (hanya untuk item Belanja level detail) --}}
 @foreach($items as $item)
-    @include('admin.apbdes.partials._modal_kelola_dokumentasi', ['item' => $item])
+    @if(strtolower($item->jenis) === 'belanja' && $item->level >= 3)
+        @include('admin.apbdes.partials._modal_kelola_dokumentasi', ['item' => $item])
+    @endif
 @endforeach
 
 {{-- Modal Impor Data APBDes dari Berkas (Excel / PDF / Word) --}}
