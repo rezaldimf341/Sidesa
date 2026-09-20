@@ -8,6 +8,8 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <!-- SweetAlert2: dipakai untuk notifikasi animasi berhasil login -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
     @if(\App\Models\DesaProfil::current()->logo ?? false)
     <link rel="icon" href="{{ asset('storage/'.\App\Models\DesaProfil::current()->logo) }}">
@@ -413,6 +415,10 @@
             </div>
         </div>
 
+        {{--
+            Notifikasi umum (dari session('success') / session('error')) tetap dipertahankan
+            untuk aksi-aksi biasa seperti simpan/hapus data, BUKAN untuk login.
+        --}}
         @if(session('success'))
             <div class="alert alert-success alert-dismissible fade show" data-label="Berhasil" role="alert">
                 {{ session('success') }}
@@ -463,6 +469,35 @@
         sidebar?.querySelectorAll('a').forEach(a => a.addEventListener('click', closeSidebar));
     })();
 </script>
+
+{{--
+    ANIMASI BERHASIL LOGIN
+    Muncul hanya sekali, tepat setelah admin login dan mendarat di dashboard,
+    dipicu oleh flag session('login_success') yang di-set di LoginController
+    (lihat instruksi di bawah kode ini). Session flash otomatis hilang setelah
+    dibaca sekali, jadi notif tidak akan muncul lagi saat halaman di-refresh.
+--}}
+@if(session('login_success'))
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        Swal.fire({
+            icon: 'success',
+            title: 'Login berhasil!',
+            html: 'Selamat datang kembali, <b>{{ $namaUser }}</b>',
+            timer: 2200,
+            timerProgressBar: true,
+            showConfirmButton: false,
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            background: 'var(--paper-raised)',
+            color: 'var(--ink)',
+            iconColor: '#2f5233',
+            customClass: { popup: 'rounded-4' }
+        });
+    });
+</script>
+@endif
+
 @yield('scripts')
 </body>
 </html>

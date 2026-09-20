@@ -137,7 +137,7 @@
                                 <div class="row g-3 mt-1">
                                     @foreach($d->files as $file)
                                         <div class="col-6 col-md-4">
-                                            @if(str_ends_with($file->file, '.pdf'))
+               1                             @if(str_ends_with($file->file, '.pdf'))
                                                 {{-- PDF: buka di tab baru --}}
                                                 <a href="{{ asset('storage/'.$file->file) }}" target="_blank"
                                                    class="d-block text-center p-3 border rounded text-decoration-none">

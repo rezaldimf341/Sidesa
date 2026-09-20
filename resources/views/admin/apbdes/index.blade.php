@@ -28,7 +28,6 @@
         transform: scale(1.002);
     }
 
-    /* Level Style Hierarki */
     .row-level-1 {
         background-color: #e8f5e9 !important;
         font-weight: 700;
@@ -189,33 +188,23 @@
             <tbody>
             @forelse($items as $item)
                 @php
-                    // Dynamic Row Hierarchy Class
                     $rowClass = 'row-level-3';
                     if($item->level == 1) $rowClass = 'row-level-1';
                     elseif($item->level == 2) $rowClass = 'row-level-2';
 
-                    // Dynamic Badge Color for Jenis
                     $jenisClass = 'badge-soft-secondary';
                     if(strtolower($item->jenis) == 'pendapatan') $jenisClass = 'badge-soft-success';
                     elseif(strtolower($item->jenis) == 'belanja') $jenisClass = 'badge-soft-danger';
                     elseif(strtolower($item->jenis) == 'pembiayaan') $jenisClass = 'badge-soft-info';
 
-                    // Total Dokumen & RAB
                     $totalDok = ($item->rab->count() ?? 0) + ($item->realisasi->count() ?? 0);
 
-                    // Hanya item BELANJA pada level detail (leaf / level 3 ke bawah)
-                    // yang berhak menampilkan tombol Dokumentasi/RAB.
-                    // Item Pendapatan (Dana Desa, Bagi Hasil Pajak, Pendapatan Asli Desa, dll)
-                    // dan baris header/sub bidang (level 1 & 2, mis. "5.1 Bidang Penyelenggaraan...")
-                    // tidak menampilkan upload dokumentasi.
                     $bolehDokumentasi = strtolower($item->jenis) === 'belanja' && $item->level >= 3;
                 @endphp
 
                 <tr class="{{ $rowClass }}">
-                    <!-- Kode -->
                     <td class="font-monospace fs-7">{{ $item->kode }}</td>
 
-                    <!-- Uraian dengan Indentasi Indikator Visual -->
                     <td>
                         <div style="padding-left: {{ ($item->level - 1) * 20 }}px;">
                             @if($item->level > 1)
@@ -225,24 +214,20 @@
                         </div>
                     </td>
 
-                    <!-- Nominal Rupiah -->
                     <td class="text-end font-monospace fw-semibold">
                         Rp {{ number_format($item->jumlah, 0, ',', '.') }}
                     </td>
 
-                    <!-- Jenis Badge -->
                     <td class="text-center">
                         <span class="badge {{ $jenisClass }} rounded-pill px-2 py-1 small fw-bold">
                             {{ ucfirst($item->jenis) }}
                         </span>
                     </td>
 
-                    <!-- Keterangan -->
                     <td class="text-muted small">
                         {{ $item->keterangan ?? '-' }}
                     </td>
 
-                    <!-- Modal & Badge Dokumentasi -->
                     <td class="text-center">
                         @if($bolehDokumentasi)
                             <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalDok{{ $item->id }}" title="Kelola RAB & Dokumentasi">
@@ -258,7 +243,6 @@
                         @endif
                     </td>
 
-                    <!-- Tombol Aksi Edit & Delete -->
                     <td class="text-end">
                         <div class="d-inline-flex gap-1">
                             <a href="{{ route('admin.apbdes.edit', $item->id) }}" class="btn btn-action-icon btn-outline-primary" title="Edit Data">
@@ -318,6 +302,19 @@
                         </div>
                     </div>
 
+                    <!-- Link Unduh Template Excel & Word -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label class="form-label fw-semibold mb-0">Berkas Impor</label>
+                        <div class="d-flex flex-wrap gap-3">
+                            <a href="{{ route('admin.apbdes.template.excel') }}" class="small text-success fw-semibold text-decoration-none">
+                                <i class="bi bi-file-earmark-excel me-1"></i> Unduh Template Excel
+                            </a>
+                            <a href="{{ route('admin.apbdes.template.word') }}" class="small text-primary fw-semibold text-decoration-none">
+                                <i class="bi bi-file-earmark-word me-1"></i> Unduh Template Word
+                            </a>
+                        </div>
+                    </div>
+
                     <!-- Drag & Drop File Container -->
                     <div class="upload-drag-area mb-3" id="dropAreaIndex" onclick="document.getElementById('fileInputIndex').click()">
                         <div class="file-icon-box">
@@ -334,11 +331,16 @@
                                onchange="previewFileIndex(this)">
                     </div>
 
-                    <div class="alert alert-info border-0 rounded-3 d-flex align-items-center gap-2 small mb-0">
+                    <div class="alert alert-info border-0 rounded-3 d-flex align-items-start gap-2 small mb-0">
                         <i class="bi bi-info-circle-fill fs-5"></i>
                         <div>
-                            <strong>Catatan format kolom:</strong> Kode, Uraian, Jumlah, Jenis (pendapatan/belanja/pembiayaan), Level (1-3), Keterangan.
-                            Untuk PDF, gunakan baris berformat <code>Kode&nbsp;&nbsp;Uraian&nbsp;&nbsp;Jumlah</code>.
+                            <strong>Catatan format:</strong>
+                            <ul class="mb-0 ps-3">
+                                <li><strong>Excel:</strong> kolom Kode, Uraian, Jumlah, Jenis (pendapatan/belanja/pembiayaan), Level (1-3), Keterangan.</li>
+                                <li><strong>Word:</strong> satu tabel dengan kolom Kode, Uraian, Jumlah.</li>
+                                <li><strong>PDF:</strong> baris berformat <code>Kode&nbsp;&nbsp;Uraian&nbsp;&nbsp;Jumlah</code>.</li>
+                            </ul>
+                            <span class="d-block mt-1">Untuk hasil terbaik, unduh template Excel atau Word di atas lalu isi datanya.</span>
                         </div>
                     </div>
                 </div>
@@ -443,7 +445,6 @@
         }
     }
 
-    // Dukungan drag & drop file ke area upload
     (function () {
         const dropArea = document.getElementById('dropAreaIndex');
         const fileInput = document.getElementById('fileInputIndex');
@@ -474,7 +475,6 @@
         });
     })();
 
-    // Otomatis buka kembali modal yang relevan jika ada error validasi/impor/hapus dari server
     @if($errors->any() || session('error'))
         document.addEventListener('DOMContentLoaded', function () {
             const targetId = @json(session('error_modal', 'modalImportApbdes'));

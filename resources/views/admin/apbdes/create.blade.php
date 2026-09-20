@@ -42,6 +42,31 @@
         font-size: 2.5rem;
         margin-bottom: 10px;
     }
+
+    /* Kotak upload foto khusus level 3 */
+    .upload-foto-area {
+        border: 2px dashed #86c793;
+        border-radius: 12px;
+        background-color: #f0fdf4;
+        padding: 28px 20px;
+        text-align: center;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+    .upload-foto-area:hover {
+        border-color: #0f7a45;
+        background-color: #e8f9ec;
+    }
+    #levelFotoWrapper {
+        display: none; /* default tersembunyi, dimunculkan lewat JS saat Level = 3 */
+    }
+    .preview-foto-item {
+        width: 90px;
+        height: 90px;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+    }
 </style>
 @endpush
 
@@ -121,7 +146,8 @@
     <!-- TAB 2: FORM INPUT MANUAL -->
     <div class="tab-pane fade" id="pills-manual" role="tabpanel">
         <div class="card card-modern p-4">
-            <form method="POST" action="{{ route('admin.apbdes.store') }}">
+            {{-- enctype WAJIB multipart/form-data supaya file foto ikut terkirim --}}
+            <form method="POST" action="{{ route('admin.apbdes.store') }}" enctype="multipart/form-data">
                 @csrf
                 <div class="row g-3">
                     <div class="col-md-3">
@@ -153,11 +179,15 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">Level</label>
-                        <select name="level" class="form-select" required>
+                        {{-- id="levelSelect" ditambahkan supaya bisa dideteksi oleh JS di bawah --}}
+                        <select name="level" id="levelSelect" class="form-select" required>
                             <option value="1" {{ old('level')=='1'?'selected':'' }}>1 - Kategori Utama</option>
                             <option value="2" {{ old('level')=='2'?'selected':'' }}>2 - Bidang / Sub Kategori</option>
                             <option value="3" {{ old('level')=='3'?'selected':'' }}>3 - Rincian Kegiatan</option>
                         </select>
+                        <div class="form-text text-success">
+                            <i class="bi bi-info-circle"></i> Upload foto/dokumentasi hanya muncul untuk Level 3.
+                        </div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Induk Data (Parent)</label>
@@ -175,6 +205,34 @@
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Urutan Tampil</label>
                         <input type="number" name="urutan" class="form-control" value="{{ old('urutan', 0) }}">
+                    </div>
+
+                    <!-- ============================================= -->
+                    <!-- SECTION UPLOAD FOTO — HANYA MUNCUL UNTUK LEVEL 3 -->
+                    <!-- ============================================= -->
+                    <div class="col-12" id="levelFotoWrapper">
+                        <hr class="my-2">
+                        <label class="form-label fw-semibold d-flex align-items-center gap-2">
+                            <i class="bi bi-images text-success"></i> Upload Foto / Dokumentasi Kegiatan
+                        </label>
+
+                        <div class="upload-foto-area" onclick="document.getElementById('fotoInput').click()">
+                            <div class="file-icon-box">
+                                <i class="bi bi-camera-fill text-success"></i>
+                            </div>
+                            <h6 class="fw-bold text-dark mb-1">Klik untuk pilih foto (bisa lebih dari 1)</h6>
+                            <p class="text-muted small mb-0">Format: JPG, JPEG, PNG. Maks. 5MB per foto.</p>
+
+                            <input type="file" name="foto_dokumentasi[]" id="fotoInput" class="d-none"
+                                   accept="image/png, image/jpeg, image/jpg" multiple
+                                   onchange="previewFoto(this)">
+                        </div>
+
+                        <!-- Preview thumbnail foto yang dipilih -->
+                        <div id="previewFotoContainer" class="d-flex flex-wrap gap-2 mt-3"></div>
+                        @error('foto_dokumentasi.*')
+                            <div class="text-danger small mt-2">{{ $message }}</div>
+                        @enderror
                     </div>
                 </div>
 
@@ -202,5 +260,46 @@
             previewBtn.classList.add('btn-success');
         }
     }
+
+    // Tampilkan/sembunyikan section upload foto berdasarkan Level yang dipilih
+    function toggleUploadFoto() {
+        const level = document.getElementById('levelSelect').value;
+        const wrapper = document.getElementById('levelFotoWrapper');
+
+        if (level === '3') {
+            wrapper.style.display = 'block';
+        } else {
+            wrapper.style.display = 'none';
+            // Kosongkan file yang sudah dipilih & preview jika user pindah dari level 3 ke level lain
+            document.getElementById('fotoInput').value = '';
+            document.getElementById('previewFotoContainer').innerHTML = '';
+        }
+    }
+
+    // Tampilkan thumbnail preview untuk setiap foto yang dipilih
+    function previewFoto(input) {
+        const container = document.getElementById('previewFotoContainer');
+        container.innerHTML = '';
+
+        if (input.files) {
+            Array.from(input.files).forEach(file => {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    const img = document.createElement('img');
+                    img.src = e.target.result;
+                    img.className = 'preview-foto-item';
+                    container.appendChild(img);
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+    }
+
+    // Jalankan sekali saat halaman dimuat (menangani kasus old('level') dari validasi gagal)
+    document.addEventListener('DOMContentLoaded', function () {
+        const levelSelect = document.getElementById('levelSelect');
+        levelSelect.addEventListener('change', toggleUploadFoto);
+        toggleUploadFoto(); // cek kondisi awal
+    });
 </script>
 @endpush

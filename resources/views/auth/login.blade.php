@@ -4,13 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login Admin - {{ \App\Models\DesaProfil::current()->nama_desa ?? 'Desa Pattirolokka' }}</title>
-    
+
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Bootstrap Icons -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <!-- Google Font: Poppins -->
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- SweetAlert2 (untuk notifikasi) -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- Google reCAPTCHA -->
+    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
 
     <style>
         * {
@@ -133,6 +137,13 @@
             background-color: #fce8e6;
             color: #d93025;
         }
+
+        .recaptcha-wrapper {
+            display: flex;
+            justify-content: center;
+            transform: scale(0.95);
+            transform-origin: center;
+        }
     </style>
 </head>
 <body>
@@ -158,7 +169,7 @@
     <!-- Form Login -->
     <form method="POST" action="{{ route('login.post') }}">
         @csrf
-        
+
         <!-- Input Email -->
         <div class="form-floating mb-3 position-relative">
             <i class="bi bi-envelope input-icon"></i>
@@ -174,9 +185,14 @@
         </div>
 
         <!-- Remember Me -->
-        <div class="form-check mb-4">
+        <div class="form-check mb-3">
             <input type="checkbox" name="remember" class="form-check-input" id="remember">
             <label class="form-check-label small text-secondary" for="remember">Ingat saya</label>
+        </div>
+
+        <!-- Widget reCAPTCHA -->
+        <div class="mb-4 recaptcha-wrapper">
+            <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}"></div>
         </div>
 
         <!-- Tombol Submit -->
@@ -193,5 +209,31 @@
 
 <!-- Bootstrap JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+{{--
+    PENTING:
+    Blok notifikasi sukses di bawah ini TIDAK akan pernah muncul di halaman LOGIN ini,
+    karena begitu login berhasil, controller akan redirect() ke halaman lain (misal dashboard).
+    Tempelkan blok @if(session('success')) ... @endif beserta script SweetAlert2 di bawah
+    ke dalam file BLADE HALAMAN TUJUAN (misal: resources/views/admin/dashboard.blade.php
+    atau layout utama admin Anda).
+--}}
+@if(session('success'))
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        Swal.fire({
+            icon: 'success',
+            title: 'Berhasil!',
+            text: @json(session('success')),
+            toast: true,
+            position: 'top-end',
+            showConfirmButton: false,
+            timer: 3000,
+            timerProgressBar: true
+        });
+    });
+</script>
+@endif
+
 </body>
 </html>

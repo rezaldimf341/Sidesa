@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Exports\ApbdesExport;
+use App\Exports\ApbdesTemplateExport;
 use App\Http\Controllers\Controller;
 use App\Models\Apbdes;
+use App\Models\ApbdesDokumentasi;
+use App\Models\ApbdesDokumentasiFile;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +15,10 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 use Smalot\PdfParser\Parser as PdfParser;
+use PhpOffice\PhpWord\Element\TextRun;
 use PhpOffice\PhpWord\IOFactory as WordFactory;
+use PhpOffice\PhpWord\PhpWord;
+use PhpOffice\PhpWord\SimpleType\Jc;
 
 class ApbdesController extends Controller
 {
@@ -34,32 +40,67 @@ class ApbdesController extends Controller
         return view('admin.apbdes.create', compact('induk'));
     }
 
+    /**
+     * Simpan data APBDes hasil input manual.
+     * Jika Level = 3 (Rincian Kegiatan) dan admin mengunggah foto,
+     * foto akan otomatis disimpan sebagai dokumentasi (jenis: realisasi)
+     * yang terhubung ke baris APBDes ini.
+     */
     public function store(Request $request)
     {
         $data = $request->validate([
             'tahun_anggaran' => 'required|integer',
             'kode'           => [
                 'required', 'string', 'max:20',
-                // Kode boleh sama di tahun berbeda, tapi tidak boleh dobel di tahun yang sama
                 Rule::unique('apbdes', 'kode')->where(
                     fn ($query) => $query->where('tahun_anggaran', $request->input('tahun_anggaran'))
                 ),
             ],
             'uraian'         => 'required|string|max:255',
-            'jumlah'         => 'required|numeric',
+            'jumlah'         => 'required|integer|min:0',
             'keterangan'     => 'nullable|string|max:255',
             'jenis'          => 'required|in:pendapatan,belanja,pembiayaan',
             'level'          => 'required|integer|min:1|max:3',
             'parent_id'      => 'nullable|exists:apbdes,id',
             'urutan'         => 'nullable|integer',
+            // Foto hanya relevan untuk Level 3, tapi tetap divalidasi kalau ada file terkirim
+            'foto_dokumentasi.*' => 'nullable|image|mimes:jpg,jpeg,png|max:5120', // maks 5MB per foto
         ], [
             'kode.unique' => 'Maaf, kode :input sudah ada pada tahun anggaran ini. Data gagal disimpan.',
+            'foto_dokumentasi.*.image' => 'File yang diunggah harus berupa gambar (JPG/PNG).',
+            'foto_dokumentasi.*.max'   => 'Ukuran setiap foto maksimal 5MB.',
         ]);
 
+        // Pisahkan data foto — kolom ini tidak ada di tabel apbdes
+        unset($data['foto_dokumentasi']);
+
         try {
-            Apbdes::create($data);
+            DB::transaction(function () use ($data, $request) {
+                $apbdes = Apbdes::create($data);
+
+                // Foto hanya diproses jika Level = 3 DAN memang ada file yang diunggah
+                if ((int) $data['level'] === 3 && $request->hasFile('foto_dokumentasi')) {
+                    $dokumentasi = ApbdesDokumentasi::create([
+                        'apbdes_id'      => $apbdes->id,
+                        'jenis'          => 'realisasi',
+                        'tahun_anggaran' => $data['tahun_anggaran'],
+                        'judul'          => 'Dokumentasi: ' . $data['uraian'],
+                        'deskripsi'      => 'Diunggah otomatis saat input manual data APBDes.',
+                        'tanggal'        => now(),
+                    ]);
+
+                    foreach ($request->file('foto_dokumentasi') as $foto) {
+                        $path = $foto->store('apbdes/dokumentasi', 'public');
+
+                        ApbdesDokumentasiFile::create([
+                            'dokumentasi_id' => $dokumentasi->id,
+                            'file'           => $path,
+                            'tipe'           => $foto->getClientOriginalExtension(),
+                        ]);
+                    }
+                }
+            });
         } catch (\Illuminate\Database\QueryException $e) {
-            // Jaring pengaman terakhir kalau ada input bersamaan (race condition) yang lolos dari validasi di atas
             return back()->withInput()->withErrors([
                 'kode' => 'Maaf, kode data sudah ada. Gagal menginput data.',
             ]);
@@ -112,10 +153,115 @@ class ApbdesController extends Controller
     }
 
     /**
+     * Unduh template Excel (.xlsx) untuk fitur "Impor dari Berkas".
+     * Struktur kolom: Kode | Uraian | Jumlah | Jenis | Level | Keterangan
+     * Dipanggil dari tombol "Unduh Template Excel" di modal impor.
+     */
+    public function downloadTemplateExcel()
+    {
+        return Excel::download(new ApbdesTemplateExport(), 'Template_Import_APBDes.xlsx');
+    }
+
+    /**
+     * Unduh template Word (.docx) untuk fitur "Impor dari Berkas".
+     * Berisi aturan pengisian + SATU tabel 3 kolom (Kode | Uraian | Jumlah).
+     *
+     * PENTING: importFromWord() membaca SEMUA tabel di dokumen dan melewati baris pertama
+     * tiap tabel sebagai header. Karena itu template ini sengaja hanya memiliki satu tabel;
+     * aturan pengisian ditulis sebagai paragraf/daftar biasa.
+     * Dipanggil dari tombol "Unduh Template Word" di modal impor.
+     */
+    public function downloadTemplateWord()
+    {
+        $phpWord = new PhpWord();
+        $phpWord->setDefaultFontName('Calibri');
+        $phpWord->setDefaultFontSize(11);
+
+        $section = $phpWord->addSection([
+            'marginTop'    => 1134,
+            'marginBottom' => 1134,
+            'marginLeft'   => 1134,
+            'marginRight'  => 1134,
+        ]);
+
+        $section->addText(
+            'Template Import Data APBDes (Format Word)',
+            ['bold' => true, 'size' => 16, 'color' => '1B5E20'],
+            ['spaceAfter' => 60]
+        );
+        $section->addText(
+            'Gunakan format ini agar sistem dapat membaca data secara otomatis saat diimpor.',
+            ['color' => '64748B'],
+            ['spaceAfter' => 240]
+        );
+
+        $section->addText('Aturan Pengisian:', ['bold' => true, 'color' => '1B5E20'], ['spaceAfter' => 80]);
+
+        $aturan = [
+            'Isi data pada tabel di bawah. Jangan mengubah baris judul kolom (baris pertama) dan jangan menambah tabel lain.',
+            'Kode: angka bertingkat dipisah titik, contoh 5.1.1.01. Jumlah titik menentukan level (maksimal level 3).',
+            'Judul kategori (contoh: PENDAPATAN DESA): kosongkan kolom Kode dan Jumlah. Sistem memberi kode AUTO-[tahun]-[nomor] dan level 1.',
+            'Jumlah: angka, boleh memakai titik ribuan, contoh 15.000.000.',
+            'Jenis data ditentukan otomatis dari kata pada Uraian ("pendapatan", "dana desa", "bagi hasil", "pembiayaan", "biaya", "belanja"). Jika tidak ada yang cocok, dianggap belanja.',
+            'Baris contoh boleh dihapus atau ditimpa dengan data Anda.',
+        ];
+        foreach ($aturan as $baris) {
+            $section->addListItem($baris, 0, null, null, ['spaceAfter' => 60]);
+        }
+
+        $section->addTextBreak(1);
+
+        // Baris contoh: [Kode, Uraian, Jumlah, judul kategori?]
+        $contoh = [
+            ['',         'PENDAPATAN DESA',                          '',            true],
+            ['4.1.1',    'Dana Desa',                                '800.000.000', false],
+            ['4.1.2',    'Bagi Hasil Pajak dan Retribusi',           '45.000.000',  false],
+            ['',         'BELANJA DESA',                             '',            true],
+            ['5.1',      'Bidang Penyelenggaraan Pemerintahan Desa', '0',           false],
+            ['5.1.1',    'Belanja Pegawai',                          '15.000.000',  false],
+            ['5.1.1.01', 'Penghasilan Tetap Kepala Desa',            '12.000.000',  false],
+        ];
+
+        // Lebar kolom (twips) — total 9638 = lebar A4 dikurangi margin kiri/kanan
+        $lebar = [1800, 5238, 2600];
+
+        $table = $section->addTable([
+            'borderSize'  => 6,
+            'borderColor' => 'CBD5E1',
+            'cellMargin'  => 60,
+        ]);
+
+        // Baris judul kolom (dilewati oleh importer)
+        $table->addRow(null, ['tblHeader' => true]);
+        foreach (['Kode', 'Uraian', 'Jumlah (Rp)'] as $i => $judul) {
+            $table->addCell($lebar[$i], ['bgColor' => '2E7D32', 'valign' => 'center'])
+                ->addText(
+                    $judul,
+                    ['bold' => true, 'color' => 'FFFFFF'],
+                    $i === 2 ? ['alignment' => Jc::END] : []
+                );
+        }
+
+        foreach ($contoh as [$kode, $uraian, $jumlah, $judulKategori]) {
+            $table->addRow();
+            $gayaCell = $judulKategori ? ['bgColor' => 'F1F5F9'] : [];
+            $gayaFont = ['bold' => $judulKategori];
+
+            $table->addCell($lebar[0], $gayaCell)->addText($kode, $gayaFont);
+            $table->addCell($lebar[1], $gayaCell)->addText($uraian, $gayaFont);
+            $table->addCell($lebar[2], $gayaCell)->addText($jumlah, $gayaFont, ['alignment' => Jc::END]);
+        }
+
+        $tempFile = tempnam(sys_get_temp_dir(), 'apbdes_tpl_');
+        WordFactory::createWriter($phpWord, 'Word2007')->save($tempFile);
+
+        return response()->download($tempFile, 'Template_Import_APBDes.docx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ])->deleteFileAfterSend(true);
+    }
+
+    /**
      * Deteksi jenis (pendapatan/belanja/pembiayaan) secara lebih fleksibel.
-     * Menangani nilai seperti "Pendapatan Desa", "Pendapatan Asli Desa",
-     * "Belanja Tak Terduga", "Dana Desa" (masuk pendapatan), dsb — bukan
-     * hanya string persis "pendapatan"/"belanja"/"pembiayaan".
      */
     private function detectJenis(string $raw): string
     {
@@ -137,18 +283,12 @@ class ApbdesController extends Controller
             return 'belanja';
         }
 
-        return 'belanja'; // fallback terakhir kalau benar-benar tidak dikenali
+        return 'belanja';
     }
 
     /**
      * Helper 1: Import dari Excel / CSV
      * Kolom yang diharapkan: Kode | Uraian | Jumlah | Jenis | Level | Keterangan
-     *
-     * Catatan perbaikan:
-     * - Baris kategori/header (mis. "PENDAPATAN DESA", "Dana Desa") yang di
-     *   kolom Kode-nya kosong TIDAK lagi dilewati begitu saja — akan diberi
-     *   kode otomatis (AUTO-<tahun>-<n>) supaya tetap masuk sebagai baris level 1.
-     * - Kolom Jenis dibaca dengan pencocokan fleksibel lewat detectJenis().
      */
     private function importFromExcel($file, $tahun): int
     {
@@ -159,18 +299,15 @@ class ApbdesController extends Controller
 
         DB::transaction(function () use ($rows, $tahun, &$count, &$autoIndex) {
             foreach ($rows as $i => $row) {
-                // Lewati baris yang benar-benar kosong semua kolomnya
                 if (empty(array_filter($row))) continue;
 
                 $kode   = trim((string) ($row[0] ?? ''));
                 $uraian = trim((string) ($row[1] ?? ''));
 
-                // Lewati baris judul tabel ("Kode | Uraian | Jumlah | ...")
                 if ($i === 0 && strtolower($kode) === 'kode') continue;
 
-                // Baris kategori/header tanpa kode -> tetap diimpor sebagai level 1
                 if ($kode === '') {
-                    if ($uraian === '') continue; // benar-benar kosong, baru dilewati
+                    if ($uraian === '') continue;
                     $autoIndex++;
                     $kode = 'AUTO-' . $tahun . '-' . $autoIndex;
                 }
@@ -197,10 +334,6 @@ class ApbdesController extends Controller
 
     /**
      * Helper 2: Import dari PDF
-     * Mendukung dua pola baris:
-     *  1) Baris rincian angka: "5.1.13 Belanja Pegawai 15.000.000"
-     *  2) Baris judul kategori tanpa kode angka: "PENDAPATAN DESA" — akan
-     *     diberi kode otomatis dan dimasukkan sebagai level 1, jumlah 0.
      */
     private function importFromPdf($file, $tahun): int
     {
@@ -217,7 +350,6 @@ class ApbdesController extends Controller
                 $line = trim($line);
                 if ($line === '') continue;
 
-                // Pola 1: [Kode angka bertitik] [Uraian] [Nominal]
                 if (preg_match('/^([\d]+(?:\.[\d]+)*)\s+(.+?)\s+([\d.,]+)$/', $line, $matches)) {
                     $kode = $matches[1];
 
@@ -234,7 +366,6 @@ class ApbdesController extends Controller
                     continue;
                 }
 
-                // Pola 2: baris judul kategori tanpa kode angka, mis. "PENDAPATAN DESA"
                 if (preg_match('/^[A-Za-z .\-\/]{4,}$/', $line) && mb_strlen($line) < 80) {
                     $autoIndex++;
                     $kode = 'AUTO-' . $tahun . '-' . $autoIndex;
@@ -258,7 +389,7 @@ class ApbdesController extends Controller
 
     /**
      * Helper 3: Import dari Word (.doc/.docx)
-     * Membaca tabel pertama di dalam dokumen: Kode | Uraian | Jumlah
+     * Tabel yang diharapkan: Kode | Uraian | Jumlah (baris pertama = judul kolom).
      */
     private function importFromWord($file, $tahun): int
     {
@@ -269,21 +400,24 @@ class ApbdesController extends Controller
         DB::transaction(function () use ($phpWord, $tahun, &$count, &$autoIndex) {
             foreach ($phpWord->getSections() as $section) {
                 foreach ($section->getElements() as $element) {
-                    // Membaca jika dalam bentuk tabel di Word
                     if (method_exists($element, 'getRows')) {
                         foreach ($element->getRows() as $rowIndex => $row) {
-                            if ($rowIndex === 0) continue; // Skip header tabel
+                            if ($rowIndex === 0) continue;
 
                             $cells = $row->getCells();
                             if (count($cells) >= 3) {
-                                $kode   = trim($cells[0]->getText());
-                                $uraian = trim($cells[1]->getText());
-                                $jumlah = trim($cells[2]->getText());
+                                $kode   = $this->wordCellText($cells[0]);
+                                $uraian = $this->wordCellText($cells[1]);
+                                $jumlah = $this->wordCellText($cells[2]);
 
                                 if ($kode === '') {
                                     if ($uraian === '') continue;
                                     $autoIndex++;
-                                    $kode = 'AUTO-' . $tahun . '-' . $autoIndex;
+                                    $kode  = 'AUTO-' . $tahun . '-' . $autoIndex;
+                                    $level = 1;
+                                } else {
+                                    // Jumlah titik pada kode menentukan level (maks. 3), sama seperti impor PDF
+                                    $level = min(3, substr_count($kode, '.') + 1);
                                 }
 
                                 Apbdes::updateOrCreate(
@@ -292,7 +426,7 @@ class ApbdesController extends Controller
                                         'uraian' => $uraian,
                                         'jumlah' => $this->cleanNumber($jumlah),
                                         'jenis'  => $this->detectJenis($uraian),
-                                        'level'  => $jumlah === '' ? 1 : 3,
+                                        'level'  => $level,
                                     ]
                                 );
                                 $count++;
@@ -307,19 +441,43 @@ class ApbdesController extends Controller
     }
 
     /**
-     * Bersihkan string angka dari format ribuan/rupiah, contoh: "Rp 15.000.000,50" -> 15000000.50
+     * Ambil teks dari sel tabel PhpWord.
+     * Cell tidak punya method getText(); teks berada di dalam elemen anaknya
+     * (biasanya TextRun yang berisi Text).
+     */
+    private function wordCellText($cell): string
+    {
+        $parts = [];
+
+        foreach ($cell->getElements() as $element) {
+            if ($element instanceof TextRun) {
+                $teks = '';
+                foreach ($element->getElements() as $child) {
+                    if (method_exists($child, 'getText')) {
+                        $teks .= (string) $child->getText();
+                    }
+                }
+                $parts[] = $teks;
+            } elseif (method_exists($element, 'getText')) {
+                $parts[] = (string) $element->getText();
+            }
+        }
+
+        return trim(implode(' ', array_filter(array_map('trim', $parts), fn ($t) => $t !== '')));
+    }
+
+    /**
+     * Bersihkan string angka dari format ribuan/rupiah
      */
     private function cleanNumber($value): float
     {
         $value = trim((string) $value);
         $value = preg_replace('/[^0-9.,\-]/', '', $value);
 
-        // Jika format Indonesia (titik ribuan, koma desimal): 15.000.000,50
         if (preg_match('/^\d{1,3}(\.\d{3})*(,\d+)?$/', $value)) {
             $value = str_replace('.', '', $value);
             $value = str_replace(',', '.', $value);
         } else {
-            // Format lain: buang koma sebagai pemisah ribuan
             $value = str_replace(',', '', $value);
         }
 
@@ -343,7 +501,7 @@ class ApbdesController extends Controller
                     ->ignore($apbdes->id),
             ],
             'uraian'         => 'required|string|max:255',
-            'jumlah'         => 'required|numeric',
+            'jumlah'         => 'required|integer|min:0',
             'keterangan'     => 'nullable|string|max:255',
             'jenis'          => 'required|in:pendapatan,belanja,pembiayaan',
             'level'          => 'required|integer|min:1|max:3',
@@ -374,11 +532,6 @@ class ApbdesController extends Controller
             ->with('success', 'Data APBDes berhasil dihapus.');
     }
 
-    /**
-     * Hapus SELURUH data APBDes untuk satu tahun anggaran sekaligus,
-     * termasuk seluruh RAB/dokumentasi realisasi dan file fisiknya.
-     * Dipanggil dari modal "Hapus Data per Tahun" di halaman index.
-     */
     public function destroyByTahun(Request $request)
     {
         $request->validate([
@@ -392,7 +545,6 @@ class ApbdesController extends Controller
         $tahun      = (int) $request->input('tahun_pilih');
         $konfirmasi = (int) $request->input('konfirmasi_tahun');
 
-        // Konfirmasi ganda: tahun yang diketik ulang oleh user harus cocok dengan tahun yang dipilih
         if ($konfirmasi !== $tahun) {
             return back()->with('error', 'Konfirmasi tahun tidak cocok dengan tahun yang dipilih. Data batal dihapus.')
                 ->with('error_modal', 'modalHapusTahun');
@@ -426,9 +578,6 @@ class ApbdesController extends Controller
             ->with('success', "Seluruh data APBDes tahun {$tahun} ({$jumlahItem} baris) beserta RAB/dokumentasi terkait berhasil dihapus.");
     }
 
-    /**
-     * Ekspor seluruh data APBDes (untuk tahun yang sedang difilter) ke file Excel (.xlsx)
-     */
     public function exportExcel(Request $request)
     {
         $tahun = $request->get('tahun', Apbdes::tahunTersedia()->first());
@@ -440,9 +589,6 @@ class ApbdesController extends Controller
         return Excel::download(new ApbdesExport($items, $tahun), "APBDes_{$tahun}.xlsx");
     }
 
-    /**
-     * Ekspor seluruh data APBDes (untuk tahun yang sedang difilter) ke file PDF
-     */
     public function exportPdf(Request $request)
     {
         $tahun = $request->get('tahun', Apbdes::tahunTersedia()->first());

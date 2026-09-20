@@ -23,7 +23,10 @@
             </div>
             <div class="col-md-4">
                 <label class="form-label">Jumlah (Rp)</label>
-                <input type="number" step="0.01" name="jumlah" class="form-control" value="{{ old('jumlah',$item->jumlah) }}" required>
+                <input type="number" step="1" min="0" name="jumlah" class="form-control @error('jumlah') is-invalid @enderror" value="{{ old('jumlah', (int) $item->jumlah) }}" required>
+                @error('jumlah')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
             </div>
             <div class="col-md-4">
                 <label class="form-label">Jenis</label>
